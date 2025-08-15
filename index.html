@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<!-- 
+SART-2 Video Experiment Suite - Dynamic Speed Configuration
+
+SPEED SETTINGS (selectable at start):
+- Normal Speed (1x): 15 min initial, 25 min phases, 18 training questions, 225 SART questions
+- 10x Faster: 1.5 min initial, 2.5 min phases, 2 training questions, 23 SART questions  
+- 60x Faster: 15 sec initial, 25 sec phases, 1 training question, 4 SART questions
+
+All timings and question counts are automatically scaled proportionally based on the selected speed.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SART-2 Video Experiment Suite</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player" defer></script>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 0;
+        background-color: #000000;
+        color: white;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        overflow: hidden;
+      }
+
+      .container {
+        background-color: #000000;
+        padding: 40px;
+        text-align: center;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+      }
+
+      .screen {
+        display: none;
+      }
+
+      .screen.active {
+        display: block;
+      }
+
+      .digit {
+        font-weight: bold;
+        color: #333;
+        margin: 40px 0;
+        font-family: Arial, sans-serif;
+        line-height: 1;
+      }
+
+      .digit.size1 {
+        font-size: 48px;
+      }
+      .digit.size2 {
+        font-size: 72px;
+      }
+      .digit.size3 {
+        font-size: 94px;
+      }
+      .digit.size4 {
+        font-size: 100px;
+      }
+      .digit.size5 {
+        font-size: 120px;
+      }
+
+      .mask {
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        background-color: #666;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 40px auto;
+        font-size: 60px;
+        font-weight: bold;
+        color: white;
+        z-index: 15;
+      }
+
+      .mask.correct {
+        background-color: #28a745;
+      }
+
+      .mask.red {
+        background-color: #dc3545;
+      }
+
+      .instructions {
+        font-size: 18px;
+        line-height: 1.6;
+        margin-bottom: 30px;
+        color: white;
+      }
+
+      /* SART instructions specific styling */
+      #sartInstructions .instructions {
+        color: white;
+        font-size: 18px;
+      }
+
+      #sartInstructions .instructions p {
+        color: white;
+        font-size: 18px;
+      }
+
+      #sartInstructions #countdown {
+        color: white;
+        font-size: 18px;
+        font-weight: bold;
+      }
+
+      .button {
+        background-color: #007bff;
+        color: white;
+        border: none;
+        padding: 15px 30px;
+        font-size: 18px;
+        border-radius: 5px;
+        cursor: pointer;
+        margin: 10px;
+      }
+
+      .button:hover {
+        background-color: #0056b3;
+      }
+
+      .button:disabled {
+        background-color: #666;
+        cursor: not-allowed;
+      }
+
+      .video-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: 5;
+      }
+
+      #videoScreen.active {
+        background-color: transparent;
+        padding: 0;
+      }
+
+      #videoScreen.active .video-container {
+        z-index: 5;
+      }
+
+      #initialVideoScreen.active {
+        background-color: transparent;
+        padding: 0;
+      }
+
+      #initialVideoScreen.active .video-container {
+        z-index: 5;
+      }
+
+      /* Make container transparent for video screens */
+      #videoScreen.active .container,
+      #initialVideoScreen.active .container {
+        background-color: transparent;
+        padding: 0;
+      }
+
+      /* Ensure video is always on top when video screens are active */
+      #videoScreen.active video,
+      #initialVideoScreen.active video {
+        z-index: 5;
+      }
+
+      /* Hide any potential overlays during video screens */
+      #videoScreen.active .mask,
+      #initialVideoScreen.active .mask,
+      #videoScreen.active .digit,
+      #initialVideoScreen.active .digit,
+      #videoScreen.active .feedback,
+      #initialVideoScreen.active .feedback {
+        display: none !important;
+      }
+
+      /* Ensure experiment info is always visible during video phases */
+      #videoScreen.active .experiment-info,
+      #initialVideoScreen.active .experiment-info {
+        display: block !important;
+        z-index: 10 !important;
+      }
+
+      video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      /* Ensure video controls are always visible */
+      video::-webkit-media-controls {
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+      }
+
+      video::-webkit-media-controls-panel {
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+      }
+
+      /* Make sure controls work across all video phases */
+      #videoScreen.active video::-webkit-media-controls,
+      #initialVideoScreen.active video::-webkit-media-controls {
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+      }
+
+      .timer {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        font-size: 24px;
+        font-weight: bold;
+        background-color: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 10px;
+        border-radius: 5px;
+      }
+
+      .round-info {
+        margin: 20px 0;
+        font-size: 20px;
+        font-weight: bold;
+        color: #007bff;
+      }
+
+      .wait-message {
+        font-size: 24px;
+        color: #dc3545;
+        margin: 30px 0;
+      }
+
+      .progress {
+        margin: 20px 0;
+        font-size: 16px;
+        color: #ccc;
+      }
+
+      .feedback {
+        font-size: 24px;
+        font-weight: bold;
+        margin: 20px 0;
+        min-height: 30px;
+        color: white;
+      }
+
+      .error-feedback {
+        color: #dc3545;
+        background-color: rgba(248, 215, 218, 0.2);
+        border: 1px solid #f5c6cb;
+        padding: 20px;
+        border-radius: 5px;
+        margin: 20px 0;
+      }
+
+      .loading-bar {
+        width: 80%;
+        height: 20px;
+        background-color: #333;
+        border-radius: 10px;
+        overflow: hidden;
+        margin: 20px auto;
+      }
+
+      .loading-progress {
+        height: 100%;
+        background-color: #007bff;
+        width: 0%;
+        transition: width 0.3s ease;
+      }
+
+      .experiment-info {
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        background-color: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 10px;
+        border-radius: 5px;
+        font-size: 16px;
+        z-index: 10;
+      }
+
+      .ongoing-timer {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background-color: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 10px;
+        border-radius: 5px;
+        font-size: 14px;
+        font-weight: bold;
+        z-index: 10;
+        text-align: center;
+        min-width: 120px;
+      }
+
+      .speed-selection {
+        margin: 30px 0;
+        padding: 20px;
+        background-color: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .speed-selection h3 {
+        margin: 0 0 15px 0;
+        color: #007bff;
+      }
+
+      .speed-buttons {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        margin-bottom: 15px;
+      }
+
+      .speed-button {
+        background-color: #333;
+        color: white;
+        border: 2px solid #555;
+        padding: 10px 15px;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.3s ease;
+      }
+
+      .speed-button:hover {
+        background-color: #555;
+        border-color: #007bff;
+      }
+
+      .speed-button.active {
+        background-color: #007bff;
+        border-color: #0056b3;
+      }
+
+      .speed-info {
+        font-size: 14px;
+        color: #ccc;
+        text-align: center;
+      }
+
+      .speed-info strong {
+        color: #007bff;
+      }
+      mux-player {
+        /* Hide all controls at once */
+        --controls: none;
+
+        /* Target all sections by excluding the section prefix */
+        --play-button: none;
+        --live-button: none;
+        --seek-backward-button: none;
+        --seek-forward-button: none;
+        --mute-button: none;
+        --captions-button: none;
+        --airplay-button: none;
+        --pip-button: none;
+        --fullscreen-button: none;
+        --cast-button: none;
+        --playback-rate-button: none;
+        --volume-range: none;
+        --time-range: none;
+        --time-display: none;
+        --title-display: none;
+        --duration-display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <!-- Ongoing Timer (always visible during experiment) -->
+      <div class="ongoing-timer" id="ongoingTimer" style="display: none">
+        00:00:00
+      </div>
+
+      <!-- Main Menu Screen -->
+      <div id="menuScreen" class="screen active">
+        <h1>SART-2 Experiment Suite</h1>
+        <div class="instructions">
+          <p>Ready to begin experiments.</p>
+          <p>Each experiment includes:</p>
+          <ul style="text-align: left; display: inline-block">
+            <li>Training phase (18 questions)</li>
+            <li>15-minute initial video phase</li>
+            <li>Two 25-minute video phases with SART interruptions</li>
+            <li>Each SART test contains 225 questions</li>
+          </ul>
+        </div>
+
+        <div class="speed-selection">
+          <h3>Select Speed Setting:</h3>
+          <div class="speed-buttons">
+            <button class="speed-button" onclick="setSpeed(1)">
+              Normal Speed
+            </button>
+            <button class="speed-button" onclick="setSpeed(10)">
+              10x Faster (Testing)
+            </button>
+            <button class="speed-button" onclick="setSpeed(60)">
+              60x Faster (Quick Test)
+            </button>
+          </div>
+          <div class="speed-info" id="speedInfo">
+            <p>
+              Current: <strong>60x Faster</strong> - 15 sec initial, 25 sec
+              phases, 1 training question, 4 SART questions
+            </p>
+          </div>
+        </div>
+
+        <button class="button" onclick="startNewExperiment()">
+          Start Experiment #<span id="experimentNumber">1</span>
+        </button>
+      </div>
+
+      <!-- Introduction Screen -->
+      <div id="intro" class="screen">
+        <div class="experiment-info" id="experimentInfo">Experiment #1</div>
+        <h1>SART-2 Video Experiment</h1>
+        <div class="instructions">
+          <p>In this experiment, you will:</p>
+          <ul style="text-align: left; display: inline-block">
+            <li>Watch a video while periodically completing attention tasks</li>
+            <li>Respond to digits (1-9) by pressing SPACEBAR</li>
+            <li><strong>Do NOT respond to the digit 3</strong></li>
+            <li>Respond as quickly and accurately as possible</li>
+          </ul>
+          <p>
+            The video will pause periodically for you to complete sets of
+            questions.
+          </p>
+          <p>Press the button below when you're ready to begin the training.</p>
+        </div>
+        <button class="button" onclick="startTraining()">Start Training</button>
+      </div>
+
+      <!-- Training Screen -->
+      <div id="training" class="screen">
+        <div class="experiment-info" id="experimentInfoTraining">
+          Experiment #1 - Training
+        </div>
+        <h2>Training Round</h2>
+        <div class="instructions">
+          <p>
+            This is a practice round. Press SPACEBAR for any digit except 3.
+          </p>
+        </div>
+        <div class="progress" id="trainingProgress">Question 1 of 18</div>
+        <div class="digit" id="trainingDigit">5</div>
+        <div class="mask" id="trainingMask" style="display: none"></div>
+        <div class="feedback" id="trainingFeedback"></div>
+        <div
+          class="error-feedback"
+          id="trainingError"
+          style="display: none"
+        ></div>
+      </div>
+
+      <!-- Initial Video Phase (15 minutes) -->
+      <div id="initialVideoScreen" class="screen">
+        <div class="experiment-info" id="experimentInfoInitialVideo">
+          Experiment #1 - Initial Video
+        </div>
+        <div class="video-container">
+          <div id="mainVideo" style="width: 100%; height: 100%">
+            <mux-player
+              playback-id="b8JqoMNh00IEmlScHBlidvMfOTyDniFjhlzCO42q38JI"
+              metadata-video-title="Test VOD"
+              metadata-viewer-user-id="user-id-007"
+              style="width: 100%; height: 100%"
+              volume="1"
+            >
+            </mux-player>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wait for Device Screen -->
+      <div id="waitDevice" class="screen">
+        <div class="experiment-info" id="experimentInfoDevice">
+          Experiment #1
+        </div>
+        <h2>Setup Phase</h2>
+        <div class="wait-message">
+          Please wait for the experiment moderator to make an adjustment to your
+          device.
+        </div>
+      </div>
+
+      <!-- Video + SART Screen (25-minute phases) -->
+      <div id="videoScreen" class="screen">
+        <div class="experiment-info" id="experimentInfoVideo">
+          Experiment #1 - Video Phase 1
+        </div>
+        <div class="video-container">
+          <div id="mainVideo2" style="width: 100%; height: 100%">
+            <mux-player
+              playback-id="b8JqoMNh00IEmlScHBlidvMfOTyDniFjhlzCO42q38JI"
+              metadata-video-title="Test VOD"
+              metadata-viewer-user-id="user-id-007"
+              style="width: 100%; height: 100%"
+              volume="1"
+            >
+            </mux-player>
+          </div>
+        </div>
+      </div>
+
+      <!-- SART Instructions Screen -->
+      <div id="sartInstructions" class="screen">
+        <div class="experiment-info" id="experimentInfoInstructions">
+          Experiment #1 - Instructions
+        </div>
+        <h2>SART Test Instructions</h2>
+        <div class="instructions">
+          <p>You will now complete a brief attention task.</p>
+          <p>Press SPACEBAR for any digit (1-9) EXCEPT the digit 3.</p>
+          <p>Respond as quickly and accurately as possible.</p>
+          <p>Starting in <span id="countdown">10</span> seconds...</p>
+        </div>
+      </div>
+
+      <!-- SART Task Screen -->
+      <div id="sartScreen" class="screen">
+        <div class="experiment-info" id="experimentInfoSart">
+          Experiment #1 - Round 1
+        </div>
+        <div class="round-info" id="roundInfo">Round 1 of 4</div>
+        <div class="progress" id="sartProgress">Question 1 of 225</div>
+        <div class="digit" id="sartDigit">5</div>
+        <div class="mask" id="sartMask" style="display: none"></div>
+        <div class="feedback" id="sartFeedback"></div>
+        <div class="error-feedback" id="sartError" style="display: none"></div>
+      </div>
+
+      <!-- Wait for Device Off Screen -->
+      <div id="waitDeviceOff" class="screen">
+        <div class="experiment-info" id="experimentInfoDeviceOff">
+          Experiment #1
+        </div>
+        <h2>Device Control</h2>
+        <div class="wait-message">
+          Please wait for the experiment moderator to make an adjustment to your
+          device.
+        </div>
+      </div>
+
+      <!-- End Screen -->
+      <div id="endScreen" class="screen">
+        <div class="experiment-info" id="experimentInfoEnd">
+          Experiment #1 - Complete
+        </div>
+        <h1>Experiment Complete</h1>
+        <div class="instructions">
+          <p>Thank you for completing this experiment!</p>
+          <p>Your results have been recorded.</p>
+        </div>
+        <button class="button" id="downloadBtn" onclick="downloadResults()">
+          Download Results
+        </button>
+        <button class="button" id="nextExpBtn" onclick="returnToMenu()">
+          Return to Menu
+        </button>
+      </div>
+    </div>
+
+    <script>
+      // Global experiment suite state
+      let videoLoaded = false;
+      let currentExperimentNumber = 1;
+      let video = null;
+      let video2 = null;
+      let player1 = null;
+      let player2 = null;
+
+      // SART timing management
+      let sartTimers = []; // Array to store SART timer IDs
+
+      // Individual experiment state
+      let currentScreen = "menuScreen";
+      let currentPhase = "training";
+      let currentRound = 0;
+      let currentQuestion = 0;
+      let totalQuestions = 0;
+      let startTime = 0;
+      let roundStartTime = 0;
+      let videoStartTime = 0;
+      let phaseStartTime = 0;
+      let results = [];
+      let waitingForP = false;
+      let experimentComplete = false;
+      let currentVideoPhase = 0; // 0 = initial, 1 = phase 1, 2 = phase 2
+      let initialVideoPauseTime = 0; // Store the exact time when initial video was paused
+      let ongoingTimerInterval = null;
+      let timerPhaseStartTime = 0;
+      let currentPhaseName = "";
+
+      // SART-2 configuration - Parametric timing for testing
+      let SPEED_MULTIPLIER = 60; // Speed up by 60x for testing (1 = normal speed)
+
+      const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+      const NO_GO_DIGIT = 3;
+      const TOTAL_ROUNDS = 4;
+
+      // Timing configuration (in milliseconds) - will be calculated dynamically
+      let TRAINING_QUESTIONS = Math.max(1, Math.round(18 / SPEED_MULTIPLIER)); // Scale down training questions
+      let SART_QUESTIONS = Math.max(1, Math.round(225 / SPEED_MULTIPLIER)); // Scale down SART questions
+      let INITIAL_VIDEO_DURATION = (15 * 60 * 1000) / SPEED_MULTIPLIER; // 15 minutes / speed multiplier
+      let PHASE_DURATION = (25 * 60 * 1000) / SPEED_MULTIPLIER; // 25 minutes / speed multiplier
+      let SART_1_TIME = (3 * 60 * 1000) / SPEED_MULTIPLIER; // 3 minutes / speed multiplier
+      let SART_2_TIME = (12 * 60 * 1000) / SPEED_MULTIPLIER; // 12 minutes / speed multiplier
+
+      let currentDigit = 0;
+      let currentSize = 1;
+      let trialStartTime = 0;
+
+      // Initialize experiment suite
+      document.addEventListener("DOMContentLoaded", function () {
+        console.log("DOM loaded, starting initialization");
+        setupEventListeners();
+        requestFullscreen();
+
+        // Initialize video players
+        initializePlayers();
+
+        videoLoaded = true;
+        showScreen("menuScreen");
+
+        // Set initial speed and update UI
+        setSpeed(60);
+      });
+
+      // Speed setting functions
+      function setSpeed(multiplier) {
+        SPEED_MULTIPLIER = multiplier;
+
+        // Recalculate all timing values
+        TRAINING_QUESTIONS = Math.max(1, Math.round(18 / SPEED_MULTIPLIER));
+        SART_QUESTIONS = Math.max(1, Math.round(225 / SPEED_MULTIPLIER));
+        INITIAL_VIDEO_DURATION = (15 * 60 * 1000) / SPEED_MULTIPLIER;
+        PHASE_DURATION = (25 * 60 * 1000) / SPEED_MULTIPLIER;
+        SART_1_TIME = (3 * 60 * 1000) / SPEED_MULTIPLIER;
+        SART_2_TIME = (12 * 60 * 1000) / SPEED_MULTIPLIER;
+
+        // Update UI
+        updateSpeedUI();
+
+        console.log(
+          `Speed set to ${multiplier}x. Training: ${TRAINING_QUESTIONS} questions, SART: ${SART_QUESTIONS} questions`
+        );
+      }
+
+      function updateSpeedUI() {
+        // Update button states
+        document.querySelectorAll(".speed-button").forEach((button) => {
+          button.classList.remove("active");
+        });
+
+        // Find and activate the correct button
+        let speedText = "";
+        if (SPEED_MULTIPLIER === 1) {
+          document
+            .querySelector('.speed-button[onclick="setSpeed(1)"]')
+            .classList.add("active");
+          speedText = "Normal Speed";
+        } else if (SPEED_MULTIPLIER === 10) {
+          document
+            .querySelector('.speed-button[onclick="setSpeed(10)"]')
+            .classList.add("active");
+          speedText = "10x Faster";
+        } else if (SPEED_MULTIPLIER === 60) {
+          document
+            .querySelector('.speed-button[onclick="setSpeed(60)"]')
+            .classList.add("active");
+          speedText = "60x Faster";
+        }
+
+        // Update info text
+        const initialSec = Math.round(INITIAL_VIDEO_DURATION / 1000);
+        const phaseSec = Math.round(PHASE_DURATION / 1000);
+        const speedInfo = document.getElementById("speedInfo");
+        speedInfo.innerHTML = `<p>Current: <strong>${speedText}</strong> - ${initialSec} sec initial, ${phaseSec} sec phases, ${TRAINING_QUESTIONS} training question${
+          TRAINING_QUESTIONS !== 1 ? "s" : ""
+        }, ${SART_QUESTIONS} SART question${
+          SART_QUESTIONS !== 1 ? "s" : ""
+        }</p>`;
+      }
+
+      // Initialize video players (Mux players)
+      function initializePlayers() {
+        const mainVideoDiv = document.getElementById("mainVideo");
+        const mainVideo2Div = document.getElementById("mainVideo2");
+
+        // Store references to Mux player elements
+        player1 = mainVideoDiv.querySelector("mux-player");
+        player2 = mainVideo2Div.querySelector("mux-player");
+
+        // Wait for players to be ready and sync them
+        if (player1) {
+          player1.addEventListener("loadedmetadata", () => {
+            if (player2) {
+              player2.currentTime = player1.currentTime;
+            }
+          });
+        }
+
+        console.log("Mux players initialized (not autoplaying)");
+      }
+
+      function requestFullscreen() {
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) {
+          elem
+            .requestFullscreen()
+            .catch((err) => console.log("Fullscreen error:", err));
+        } else if (elem.webkitRequestFullscreen) {
+          elem.webkitRequestFullscreen();
+        } else if (elem.msRequestFullscreen) {
+          elem.msRequestFullscreen();
+        }
+      }
+
+      function setupEventListeners() {
+        document.addEventListener("keydown", handleKeyPress);
+      }
+
+      function handleKeyPress(event) {
+        const key = event.key.toLowerCase();
+
+        if (key === "p" && waitingForP) {
+          waitingForP = false;
+          if (currentScreen === "waitDevice") {
+            startPhase1();
+          } else if (currentScreen === "waitDeviceOff") {
+            startPhase2();
+          }
+          return;
+        }
+      }
+
+      function showScreen(screenId) {
+        document.querySelectorAll(".screen").forEach((screen) => {
+          screen.classList.remove("active");
+        });
+        document.getElementById(screenId).classList.add("active");
+        currentScreen = screenId;
+      }
+
+      function updateExperimentInfo() {
+        const expNumber = `Experiment #${currentExperimentNumber}`;
+        document.getElementById("experimentInfo").textContent = expNumber;
+        document.getElementById(
+          "experimentInfoTraining"
+        ).textContent = `${expNumber} - Training`;
+        document.getElementById(
+          "experimentInfoInitialVideo"
+        ).textContent = `${expNumber} - Initial Video`;
+        document.getElementById("experimentInfoDevice").textContent = expNumber;
+        document.getElementById(
+          "experimentInfoVideo"
+        ).textContent = `${expNumber} - Video Phase ${currentVideoPhase}`;
+        document.getElementById(
+          "experimentInfoInstructions"
+        ).textContent = `${expNumber} - Instructions`;
+        document.getElementById(
+          "experimentInfoSart"
+        ).textContent = `${expNumber} - Round ${currentRound}`;
+        document.getElementById("experimentInfoDeviceOff").textContent =
+          expNumber;
+        document.getElementById(
+          "experimentInfoEnd"
+        ).textContent = `${expNumber} - Complete`;
+      }
+
+      function formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}:${secs.toString().padStart(2, "0")}`;
+      }
+
+      function formatOngoingTime(seconds) {
+        const hours = Math.floor(seconds / 3600);
+        const mins = Math.floor((seconds % 3600) / 60);
+        const secs = seconds % 60;
+        return `${hours.toString().padStart(2, "0")}:${mins
+          .toString()
+          .padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+      }
+
+      function startOngoingTimer(phaseName) {
+        // Clear any existing timer interval
+        if (ongoingTimerInterval) {
+          clearInterval(ongoingTimerInterval);
+          ongoingTimerInterval = null;
+        }
+
+        timerPhaseStartTime = Date.now();
+        currentPhaseName = phaseName;
+        const ongoingTimerElement = document.getElementById("ongoingTimer");
+        ongoingTimerElement.style.display = "block";
+
+        ongoingTimerInterval = setInterval(() => {
+          const elapsedSeconds = Math.floor(
+            (Date.now() - timerPhaseStartTime) / 1000
+          );
+          ongoingTimerElement.textContent = `${phaseName}\n${formatOngoingTime(
+            elapsedSeconds
+          )}`;
+        }, 1000);
+
+        console.log("Started timer for phase:", phaseName);
+      }
+
+      function updateOngoingTimerPhase(phaseName) {
+        currentPhaseName = phaseName;
+        console.log("Updated timer phase to:", phaseName);
+      }
+
+      function stopOngoingTimer() {
+        if (ongoingTimerInterval) {
+          clearInterval(ongoingTimerInterval);
+          ongoingTimerInterval = null;
+          document.getElementById("ongoingTimer").style.display = "none";
+          console.log("Stopped ongoing timer");
+        }
+      }
+
+      function clearSartTimers() {
+        // Clear all existing SART timers
+        sartTimers.forEach((timerId) => {
+          clearTimeout(timerId);
+        });
+        sartTimers = [];
+        console.log("Cleared all SART timers");
+      }
+
+      function startNewExperiment() {
+        currentRound = 0;
+        currentQuestion = 0;
+        currentVideoPhase = 0;
+        results = [];
+        experimentComplete = false;
+        waitingForP = false;
+
+        updateExperimentInfo();
+
+        showScreen("intro");
+      }
+
+      function returnToMenu() {
+        currentExperimentNumber++;
+        document.getElementById("experimentNumber").textContent =
+          currentExperimentNumber;
+
+        // Reset video positions for next experiment
+        if (player1) {
+          player1.currentTime = 0;
+          player1.pause();
+          console.log("Reset player1 to beginning for next experiment");
+        }
+        if (player2) {
+          player2.currentTime = 0;
+          player2.pause();
+          console.log("Reset player2 to beginning for next experiment");
+        }
+
+        // Reset experiment state variables
+        initialVideoPauseTime = 0;
+        currentVideoPhase = 0;
+        experimentComplete = false;
+
+        showScreen("menuScreen");
+      }
+
+      function startTraining() {
+        currentPhase = "training";
+        currentQuestion = 0;
+        totalQuestions = TRAINING_QUESTIONS;
+
+        showScreen("training");
+        nextTrainingQuestion();
+      }
+
+      async function nextTrainingQuestion() {
+        if (currentQuestion >= totalQuestions) {
+          finishTraining();
+          return;
+        }
+
+        currentQuestion++;
+        currentDigit = DIGITS[Math.floor(Math.random() * DIGITS.length)];
+        currentSize = Math.floor(Math.random() * 5) + 1;
+
+        document.getElementById(
+          "trainingProgress"
+        ).textContent = `Question ${currentQuestion} of ${totalQuestions}`;
+
+        await startSartTrial("training");
+        nextTrainingQuestion();
+      }
+
+      function finishTraining() {
+        startInitialVideo();
+      }
+
+      function startInitialVideo() {
+        updateExperimentInfo();
+        showScreen("initialVideoScreen");
+
+        // Start the initial video from the beginning
+        if (player1) {
+          player1.currentTime = 0; // Ensure video starts from beginning
+          player1.play();
+          console.log("Started initial video from beginning");
+        }
+
+        // Start the ongoing timer for initial video phase
+        startOngoingTimer("Initial Video");
+
+        // Start 15-minute timer (internal only)
+        let timeLeft = INITIAL_VIDEO_DURATION / 1000;
+
+        const timerInterval = setInterval(() => {
+          timeLeft--;
+
+          if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            // Pause the initial video and store the exact position
+            if (player1) {
+              initialVideoPauseTime = player1.currentTime;
+              player1.pause();
+              console.log(
+                "Paused initial video at position:",
+                initialVideoPauseTime
+              );
+            }
+            // Stop the ongoing timer
+            stopOngoingTimer();
+            showScreen("waitDevice");
+            waitingForP = true;
+          }
+        }, 1000);
+      }
+
+      function startPhase1() {
+        currentVideoPhase = 1;
+        updateExperimentInfo();
+        showScreen("videoScreen");
+
+        // Resume video from the exact position where it was paused
+        if (player2) {
+          player2.currentTime = initialVideoPauseTime;
+          player2.play();
+          console.log(
+            "Resumed video for Phase 1 at exact position:",
+            player2.currentTime
+          );
+        }
+
+        // Restart the ongoing timer for Phase 1
+        startOngoingTimer("Phase 1");
+
+        phaseStartTime = Date.now();
+        startPhaseTimer();
+
+        // Clear any existing SART timers
+        clearSartTimers();
+
+        // Schedule SART rounds
+        const timer1 = setTimeout(() => pauseVideoAndStartSart(1), SART_1_TIME);
+        const timer2 = setTimeout(() => pauseVideoAndStartSart(2), SART_2_TIME);
+        sartTimers.push(timer1, timer2);
+
+        console.log(
+          "Scheduled SART rounds for Phase 1:",
+          SART_1_TIME,
+          SART_2_TIME,
+          "ms"
+        );
+      }
+
+      function startPhase2() {
+        currentVideoPhase = 2;
+        updateExperimentInfo();
+        showScreen("videoScreen");
+
+        // Restart the ongoing timer for Phase 2
+        startOngoingTimer("Phase 2");
+
+        // Resume the main video for Phase 2 (it should already be playing from Phase 1)
+        if (player2 && player2.paused) {
+          player2.play();
+          console.log("Resumed video for Phase 2");
+        }
+
+        phaseStartTime = Date.now();
+        startPhaseTimer();
+
+        // Clear any existing SART timers
+        clearSartTimers();
+
+        // Schedule SART rounds
+        const timer3 = setTimeout(() => pauseVideoAndStartSart(3), SART_1_TIME);
+        const timer4 = setTimeout(() => pauseVideoAndStartSart(4), SART_2_TIME);
+        sartTimers.push(timer3, timer4);
+
+        console.log(
+          "Scheduled SART rounds for Phase 2:",
+          SART_1_TIME,
+          SART_2_TIME,
+          "ms"
+        );
+      }
+
+      function startPhaseTimer() {
+        let timeLeft = PHASE_DURATION / 1000;
+
+        const timerInterval = setInterval(() => {
+          timeLeft--;
+
+          if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            // For local videos, we can pause them programmatically
+            // The video will be hidden when screen changes
+
+            if (currentVideoPhase === 1) {
+              // Pause video before showing wait screen
+              if (player2) {
+                player2.pause();
+                console.log("Paused video for second moderator interruption");
+              }
+              // Clear SART timers when phase ends
+              clearSartTimers();
+              showScreen("waitDeviceOff");
+              waitingForP = true;
+            } else {
+              // End experiment - pause video before showing completion screen
+              if (player2) {
+                player2.pause();
+                console.log("Paused video before experiment completion");
+              }
+              // Clear SART timers when experiment ends
+              clearSartTimers();
+              experimentComplete = true;
+              stopOngoingTimer();
+              showScreen("endScreen");
+            }
+          }
+        }, 1000);
+      }
+
+      function pauseVideoAndStartSart(roundNumber) {
+        if (currentScreen !== "videoScreen") return; // Don't interrupt if not on video screen
+
+        // For local videos, we can pause them programmatically
+        if ((currentVideoPhase === 1 || currentVideoPhase === 2) && player2) {
+          player2.pause();
+          console.log("Paused video for SART round", roundNumber);
+        }
+
+        currentRound = roundNumber;
+
+        // Show SART instructions with countdown
+        showSartInstructions(roundNumber);
+      }
+
+      function showSartInstructions(roundNumber) {
+        document.getElementById(
+          "experimentInfoInstructions"
+        ).textContent = `Experiment #${currentExperimentNumber} - Round ${roundNumber}`;
+
+        showScreen("sartInstructions");
+
+        // 10-second countdown (scaled by speed multiplier)
+        const countdownDuration = Math.round(10 / SPEED_MULTIPLIER);
+        let countdown = countdownDuration;
+        const countdownElement = document.getElementById("countdown");
+
+        // Set initial countdown value
+        if (countdownElement) {
+          countdownElement.textContent = countdown;
+        }
+
+        const countdownInterval = setInterval(() => {
+          countdown--;
+          if (countdownElement) {
+            countdownElement.textContent = countdown;
+          }
+
+          if (countdown <= 0) {
+            clearInterval(countdownInterval);
+            startSartRound(roundNumber);
+          }
+        }, 1000);
+      }
+
+      function startSartRound(roundNumber) {
+        currentQuestion = 0;
+        roundStartTime = performance.now();
+
+        // Update timer to show SART round
+        updateOngoingTimerPhase(`SART Round ${roundNumber}`);
+
+        document.getElementById(
+          "experimentInfoSart"
+        ).textContent = `Experiment #${currentExperimentNumber} - Round ${roundNumber}`;
+
+        showScreen("sartScreen");
+        document.getElementById(
+          "roundInfo"
+        ).textContent = `Round ${roundNumber} of ${TOTAL_ROUNDS}`;
+
+        nextSartQuestion();
+      }
+
+      async function nextSartQuestion() {
+        if (currentQuestion >= SART_QUESTIONS) {
+          finishSartRound();
+          return;
+        }
+
+        currentQuestion++;
+        currentDigit = DIGITS[Math.floor(Math.random() * DIGITS.length)];
+        currentSize = Math.floor(Math.random() * 5) + 1;
+
+        document.getElementById(
+          "sartProgress"
+        ).textContent = `Question ${currentQuestion} of ${SART_QUESTIONS}`;
+
+        await startSartTrial("sart");
+        nextSartQuestion();
+      }
+
+      function finishSartRound() {
+        // Return to video
+        showScreen("videoScreen");
+
+        // Update experiment info to show correct phase
+        updateExperimentInfo();
+
+        // Update timer back to video phase
+        if (currentVideoPhase === 1) {
+          updateOngoingTimerPhase("Phase 1");
+        } else if (currentVideoPhase === 2) {
+          updateOngoingTimerPhase("Phase 2");
+        }
+
+        // For local videos, resume playing from where it was paused
+        if ((currentVideoPhase === 1 || currentVideoPhase === 2) && player2) {
+          player2.play();
+          console.log("Resumed video after SART round", currentRound);
+        }
+      }
+
+      function startSartTrial(phase) {
+        const digitElement = document.getElementById(phase + "Digit");
+        const maskElement = document.getElementById(phase + "Mask");
+        const feedbackElement = document.getElementById(phase + "Feedback");
+        const errorElement = document.getElementById(phase + "Error");
+
+        digitElement.style.display = "block";
+        maskElement.style.display = "none";
+        feedbackElement.textContent = "";
+        errorElement.style.display = "none";
+        maskElement.classList.remove("correct", "red");
+
+        digitElement.textContent = currentDigit;
+        digitElement.className = `digit size${currentSize}`;
+
+        return new Promise(async (resolve) => {
+          trialStartTime = performance.now();
+          let responseTime = null;
+          let responseMade = false;
+
+          const firstResponse = await Promise.race([
+            waitForKeyResponse().then(() => ({
+              responded: true,
+              time: performance.now(),
+            })),
+            waitForTime(250).then(() => ({ responded: false })),
+          ]);
+
+          digitElement.style.display = "none";
+          maskElement.style.display = "block";
+          maskElement.textContent = "";
+          maskElement.className = "mask";
+
+          let feedbackShown = false;
+
+          if (firstResponse.responded) {
+            responseTime = (firstResponse.time - trialStartTime) / 1000;
+            responseMade = true;
+            if (currentDigit === NO_GO_DIGIT) {
+              maskElement.classList.add("red");
+            } else {
+              maskElement.classList.add("correct");
+            }
+            feedbackShown = true;
+            await waitForTime(100);
+          } else {
+            const secondResponse = await Promise.race([
+              waitForKeyResponse().then(() => ({
+                responded: true,
+                time: performance.now(),
+              })),
+              waitForTime(900).then(() => ({ responded: false })),
+            ]);
+
+            if (secondResponse.responded) {
+              responseTime =
+                0.25 + (secondResponse.time - trialStartTime - 250) / 1000;
+              responseMade = true;
+              if (currentDigit === NO_GO_DIGIT) {
+                maskElement.classList.add("red");
+              } else {
+                maskElement.classList.add("correct");
+              }
+              feedbackShown = true;
+              await waitForTime(100);
+            }
+          }
+
+          if (!feedbackShown) {
+            if (currentDigit === NO_GO_DIGIT) {
+              maskElement.classList.add("correct");
+            } else {
+              maskElement.classList.add("red");
+            }
+            await waitForTime(100);
+          }
+
+          let isCorrect = true;
+          if (currentDigit === NO_GO_DIGIT && responseMade) {
+            isCorrect = false;
+          } else if (currentDigit !== NO_GO_DIGIT && !responseMade) {
+            isCorrect = false;
+          }
+
+          results.push({
+            experiment_number: currentExperimentNumber,
+            block_name: phase === "training" ? "training" : "experiment",
+            block_number: phase === "training" ? 1 : 2,
+            trial_type: currentDigit === NO_GO_DIGIT ? 0 : 1,
+            digit: currentDigit,
+            size: currentSize,
+            correct: isCorrect ? 1 : 0,
+            rt: responseTime ? Math.round(responseTime * 1000) : 0,
+            time: performance.now(),
+            round: phase === "training" ? null : currentRound,
+          });
+
+          maskElement.style.display = "none";
+          digitElement.style.display = "none";
+
+          // Calculate remaining time to maintain 1.15s total per trial
+          const trialDuration = 1150; // 1.15 seconds in milliseconds
+          const elapsedTime = performance.now() - trialStartTime;
+          const remainingTime = Math.max(0, trialDuration - elapsedTime);
+
+          await waitForTime(remainingTime);
+
+          resolve();
+        });
+      }
+
+      function waitForKeyResponse() {
+        return new Promise((resolve) => {
+          function handleKeyPress(event) {
+            if (event.code === "Space") {
+              event.preventDefault();
+              document.removeEventListener("keydown", handleKeyPress);
+              resolve();
+            }
+          }
+          document.addEventListener("keydown", handleKeyPress);
+        });
+      }
+
+      function waitForTime(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function downloadResults() {
+        const csvContent = generateCSV();
+        const blob = new Blob([csvContent], { type: "text/csv" });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+
+        // Create timestamp for filename: YYYY-MM-DD_HH-mm-ss
+        const now = new Date();
+        const pad = (n) => n.toString().padStart(2, "0");
+        const timestamp = `${now.getFullYear()}-${pad(
+          now.getMonth() + 1
+        )}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(
+          now.getMinutes()
+        )}-${pad(now.getSeconds())}`;
+
+        a.href = url;
+        a.download = `sart_experiment_${timestamp}_results.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+      }
+
+      function generateCSV() {
+        const headers = [
+          "experiment_number",
+          "block_name",
+          "block_number",
+          "trial_type",
+          "digit",
+          "size",
+          "correct",
+          "rt",
+          "time",
+          "round",
+        ];
+        const csvRows = [headers.join(",")];
+
+        results.forEach((row) => {
+          const values = headers.map((header) => {
+            const value = row[header];
+            return value === null ? "" : value;
+          });
+          csvRows.push(values.join(","));
+        });
+
+        return csvRows.join("\n");
+      }
+    </script>
+  </body>
+</html>
