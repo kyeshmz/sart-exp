@@ -15,6 +15,7 @@ All timings and question counts are automatically scaled proportionally based on
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SART-2 Video Experiment Suite</title>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
       body {
         font-family: Arial, sans-serif;
@@ -581,6 +582,9 @@ All timings and question counts are automatically scaled proportionally based on
         <button class="button" id="downloadBtn" onclick="downloadResults()">
           Download Results
         </button>
+        <button class="button" id="retryBtn" onclick="retryDatabaseSave()" style="display: none; background-color: #ffc107;">
+          Retry Database Save
+        </button>
         <button class="button" id="nextExpBtn" onclick="returnToMenu()">
           Return to Menu
         </button>
@@ -595,6 +599,12 @@ All timings and question counts are automatically scaled proportionally based on
       let video2 = null;
       let player1 = null;
       let player2 = null;
+
+      // Supabase configuration
+      // TODO: Replace with your actual Supabase URL and anon key
+      const SUPABASE_URL = 'https://bdfwbywlqknuxbsgyoho.supabase.co';
+      const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkZndieXdscWtudXhic2d5b2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTUyNzU5NjcsImV4cCI6MjA3MDg1MTk2N30.2hz1RGf8W6XvRNexZtw03rS7MH9QW5AcmmfeNfW4ERo';
+      let supabase = null;
 
       // SART timing management
       let sartTimers = []; // Array to store SART timer IDs
@@ -642,6 +652,9 @@ All timings and question counts are automatically scaled proportionally based on
         console.log("DOM loaded, starting initialization");
         setupEventListeners();
         requestFullscreen();
+
+        // Initialize Supabase client
+        initializeSupabase();
 
         // Initialize video players
         initializePlayers();
@@ -728,6 +741,140 @@ All timings and question counts are automatically scaled proportionally based on
         }
 
         console.log("Mux players initialized (not autoplaying)");
+      }
+
+      // Initialize Supabase client
+      function initializeSupabase() {
+        if (SUPABASE_URL === 'YOUR_SUPABASE_URL' || SUPABASE_ANON_KEY === 'YOUR_SUPABASE_ANON_KEY') {
+          console.warn('Supabase credentials not configured. Database saving will be disabled.');
+          return;
+        }
+        
+        try {
+          supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+          console.log('Supabase client initialized successfully');
+        } catch (error) {
+          console.error('Failed to initialize Supabase client:', error);
+          supabase = null;
+        }
+      }
+
+      // Save experiment results to Supabase
+      async function saveToSupabase(results) {
+        if (!supabase) {
+          console.warn('Supabase not initialized. Skipping database save.');
+          return { success: false, error: 'Supabase not configured' };
+        }
+
+        try {
+          // Add timestamp and participant_id to each result
+          const timestamp = new Date().toISOString();
+          const participant_id = generateParticipantId();
+          
+          const enhancedResults = results.map(result => ({
+            ...result,
+            participant_id: participant_id,
+            session_timestamp: timestamp,
+            created_at: timestamp
+          }));
+
+          // Insert results into the sart_results table
+          const { data, error } = await supabase
+            .from('sart_results')
+            .insert(enhancedResults);
+
+          if (error) {
+            console.error('Supabase insert error:', error);
+            return { success: false, error: error.message };
+          }
+
+          console.log('Successfully saved', enhancedResults.length, 'results to Supabase');
+          return { success: true, data: data };
+          
+        } catch (error) {
+          console.error('Error saving to Supabase:', error);
+          return { success: false, error: error.message };
+        }
+      }
+
+      // Generate a unique participant ID
+      function generateParticipantId() {
+        const timestamp = Date.now();
+        const random = Math.floor(Math.random() * 1000);
+        return `participant_${timestamp}_${random}`;
+      }
+
+      // Save experiment results (called when experiment completes)
+      async function saveExperimentResults() {
+        if (results.length === 0) {
+          console.warn('No results to save');
+          return;
+        }
+
+        console.log('Saving experiment results to database...');
+        
+        // Show saving indicator to user
+        const downloadBtn = document.getElementById('downloadBtn');
+        const originalText = downloadBtn.textContent;
+        downloadBtn.textContent = 'Saving to Database...';
+        downloadBtn.disabled = true;
+
+        try {
+          const saveResult = await saveToSupabase(results);
+          
+          if (saveResult.success) {
+            downloadBtn.textContent = 'Saved ✓ Download Results';
+            downloadBtn.style.backgroundColor = '#28a745';
+            console.log('Experiment results successfully saved to database');
+          } else {
+            downloadBtn.textContent = 'Save Failed - Download Results';
+            downloadBtn.style.backgroundColor = '#dc3545';
+            console.error('Failed to save to database:', saveResult.error);
+          }
+          
+        } catch (error) {
+          console.error('Error during save operation:', error);
+          downloadBtn.textContent = 'Save Failed - Download Results';
+          downloadBtn.style.backgroundColor = '#dc3545';
+        } finally {
+          downloadBtn.disabled = false;
+          
+          // Show retry button if save failed
+          if (!saveResult || !saveResult.success) {
+            const retryBtn = document.getElementById('retryBtn');
+            retryBtn.style.display = 'inline-block';
+          }
+        }
+      }
+
+      // Retry database save (manual retry function)
+      async function retryDatabaseSave() {
+        const retryBtn = document.getElementById('retryBtn');
+        retryBtn.textContent = 'Retrying...';
+        retryBtn.disabled = true;
+
+        try {
+          const saveResult = await saveToSupabase(results);
+          
+          if (saveResult.success) {
+            const downloadBtn = document.getElementById('downloadBtn');
+            downloadBtn.textContent = 'Saved ✓ Download Results';
+            downloadBtn.style.backgroundColor = '#28a745';
+            retryBtn.style.display = 'none';
+            console.log('Retry successful: Results saved to database');
+          } else {
+            retryBtn.textContent = 'Retry Failed - Try Again';
+            retryBtn.style.backgroundColor = '#dc3545';
+            console.error('Retry failed:', saveResult.error);
+          }
+          
+        } catch (error) {
+          console.error('Error during retry:', error);
+          retryBtn.textContent = 'Retry Failed - Try Again';
+          retryBtn.style.backgroundColor = '#dc3545';
+        } finally {
+          retryBtn.disabled = false;
+        }
       }
 
       function requestFullscreen() {
@@ -1066,6 +1213,10 @@ All timings and question counts are automatically scaled proportionally based on
               clearSartTimers();
               experimentComplete = true;
               stopOngoingTimer();
+              
+              // Save results to Supabase
+              saveExperimentResults();
+              
               showScreen("endScreen");
             }
           }
